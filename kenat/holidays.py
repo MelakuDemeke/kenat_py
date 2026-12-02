@@ -7,7 +7,7 @@ from .constants import (
     HOLIDAY_INFO,
     KEY_TO_TEWSAK_MAP
 )
-from .utils import validate_numeric_inputs
+from .utils import is_ethiopian_leap_year, validate_numeric_inputs
 from .exceptions import InvalidInputTypeError
 
 def _find_all_islamic_occurrences(ethiopian_year, hijri_month, hijri_day):
@@ -98,6 +98,15 @@ _get_all_moulid_dates = lambda year: _find_all_islamic_occurrences(year, 3, 12)
 _get_all_eid_fitr_dates = lambda year: _find_all_islamic_occurrences(year, 10, 1)
 _get_all_eid_adha_dates = lambda year: _find_all_islamic_occurrences(year, 12, 10)
 
+def _fixed_holiday_day(holiday_key, eth_year, day):
+    """Genna stays on Julian December 25 (Gregorian January 7). After a leap
+    year (Pagume 6), the new year starts a day later, so Genna moves to
+    Tahsas 28."""
+    if holiday_key == 'gena' and is_ethiopian_leap_year(eth_year - 1):
+        return day - 1
+    return day
+
+
 def get_holiday(holiday_key, eth_year, lang='amharic'):
     """Gets details for a single holiday for a given year."""
     validate_numeric_inputs('get_holiday', eth_year=eth_year)
@@ -113,7 +122,8 @@ def get_holiday(holiday_key, eth_year, lang='amharic'):
         return {
             'key': holiday_key, 'tags': rules.get('tags', []), 'movable': False,
             'name': name, 'description': description,
-            'ethiopian': {'year': eth_year, 'month': rules['month'], 'day': rules['day']}
+            'ethiopian': {'year': eth_year, 'month': rules['month'],
+                          'day': _fixed_holiday_day(holiday_key, eth_year, rules['day'])}
         }
 
     tewsak_key = KEY_TO_TEWSAK_MAP.get(holiday_key)

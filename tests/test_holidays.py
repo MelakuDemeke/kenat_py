@@ -1,4 +1,6 @@
+import datetime
 import pytest
+from kenat.conversions import toGC
 from kenat.holidays import get_holidays_in_month, get_holiday
 from kenat.bahire_hasab import getMovableHoliday
 from kenat.exceptions import InvalidInputTypeError, UnknownHolidayError
@@ -135,3 +137,32 @@ def test_find_hijri_month_ranges_returns_ramadan_range_for_2016():
     from kenat.day_arithmetic import diffInDays
     span = diffInDays(end, start)
     assert 27 <= span <= 30
+
+
+# -------------------
+# Genna (Ethiopian Christmas)
+# -------------------
+
+def test_genna_is_on_tahsas_29_in_most_years():
+    genna = get_holiday('gena', 2015)
+    assert genna['ethiopian'] == {'year': 2015, 'month': 4, 'day': 29}
+    assert toGC(2015, 4, 29) == datetime.date(2023, 1, 7)
+
+
+def test_genna_is_on_tahsas_28_in_the_year_after_a_leap_year():
+    # 2015 E.C. has Pagume 6, so 2016 starts on September 12 and
+    # Tahsas 29, 2016 is January 8, 2024. Genna was on January 7, 2024.
+    genna = get_holiday('gena', 2016)
+    assert genna['ethiopian'] == {'year': 2016, 'month': 4, 'day': 28}
+    assert toGC(2016, 4, 28) == datetime.date(2024, 1, 7)
+
+
+def test_genna_always_falls_on_january_7():
+    for year in range(1893, 2092):
+        e = get_holiday('gena', year)['ethiopian']
+        assert toGC(year, e['month'], e['day']) == datetime.date(year + 8, 1, 7), year
+
+
+def test_get_holidays_in_month_lists_genna_on_tahsas_28_in_2016():
+    genna = next(h for h in get_holidays_in_month(2016, 4) if h['key'] == 'gena')
+    assert genna['ethiopian']['day'] == 28
