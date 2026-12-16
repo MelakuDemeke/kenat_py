@@ -452,7 +452,7 @@ class Kenat:
 
         if which == 'prev':
             past = [c for c in candidates if dist(c) <= 0]
-            past.sort(key=lambda c: -abs(dist(c)))
+            past.sort(key=lambda c: abs(dist(c)))
             return past[0] if past else (sorted_by_abs_dist[0] if sorted_by_abs_dist else None)
 
         future = [c for c in candidates if dist(c) >= 0]

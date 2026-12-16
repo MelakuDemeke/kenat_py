@@ -272,3 +272,33 @@ class TestKenatStaticMonthCalendarGrid:
         # Flat shape (start-padded only), so length isn't necessarily a multiple of 7.
         non_null_days = [d for d in result['days'] if d is not None]
         assert len(non_null_days) == 30
+
+class TestDistanceToHoliday:
+    """distance_to_holiday() with today fixed to September 15, 2026 (Meskerem 5, 2019),
+    four days after Enkutatash on Meskerem 1, 2019."""
+
+    @pytest.fixture(autouse=True)
+    def fixed_today(self, monkeypatch):
+        import sys
+
+        class FixedDatetime(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 9, 15, 12, 0)
+
+        fake_datetime_module = type(sys)('datetime')
+        fake_datetime_module.__dict__.update(datetime.__dict__)
+        fake_datetime_module.datetime = FixedDatetime
+        monkeypatch.setattr(sys.modules['kenat.kenat'], 'datetime', fake_datetime_module)
+
+    def test_past_uses_the_most_recent_occurrence(self):
+        result = Kenat.distance_to_holiday('enkutatash', direction='past', units=['days'])
+        assert (result['sign'], result['totalDays'], result['days']) == (-1, 4, 4)
+
+    def test_auto_picks_the_nearer_past_occurrence(self):
+        result = Kenat.distance_to_holiday('enkutatash', direction='auto', units=['days'])
+        assert (result['sign'], result['totalDays'], result['days']) == (-1, 4, 4)
+
+    def test_future_uses_the_next_occurrence(self):
+        result = Kenat.distance_to_holiday('enkutatash', direction='future', units=['days'])
+        assert (result['sign'], result['totalDays'], result['days']) == (1, 362, 362)
