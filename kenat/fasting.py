@@ -7,7 +7,7 @@ from .bahire_hasab import getBahireHasab
 from .holidays import find_hijri_month_ranges
 from .day_arithmetic import addDays, diffInDays
 from .constants import FASTING_INFO, FastingKeys
-from .utils import get_weekday, get_ethiopian_days_in_month, validate_numeric_inputs, validate_ethiopian_date_object
+from .utils import get_weekday, get_ethiopian_days_in_month, is_ethiopian_leap_year, validate_numeric_inputs, validate_ethiopian_date_object
 
 
 def get_fasting_period(fast_key, ethiopian_year):
@@ -49,7 +49,10 @@ def get_fasting_period(fast_key, ethiopian_year):
 
     if fast_key == FastingKeys.TSOME_NEBIYAT:
         start = {'year': ethiopian_year, 'month': 3, 'day': 15}
-        end = {'year': ethiopian_year, 'month': 4, 'day': 28}
+        # Ends on the eve of Genna, which falls on Tahsas 28 (not 29) in the
+        # year after a leap year, so the fast then ends on Tahsas 27.
+        end_day = 27 if is_ethiopian_leap_year(ethiopian_year - 1) else 28
+        end = {'year': ethiopian_year, 'month': 4, 'day': end_day}
         return {'start': start, 'end': end}
 
     if fast_key == FastingKeys.FILSETA:
