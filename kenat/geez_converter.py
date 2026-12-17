@@ -92,33 +92,36 @@ def toArabic(geez_str):
     reverse_map = {char: i for i, char in enumerate(SYMBOLS['ones']) if char}
     reverse_map.update({char: i * 10 for i, char in enumerate(SYMBOLS['tens']) if char})
     reverse_map[SYMBOLS['hundred']] = 100
-    reverse_map[SYMBOLS['ten_thousand']] = 10000
-    
-    total = 0
-    current_number = 0
-    processed_orders = set()
 
     for char in geez_str:
-        value = reverse_map.get(char)
-        if value is None:
+        if char not in reverse_map and char != SYMBOLS['ten_thousand']:
             raise GeezConverterError(f"Unknown Ge'ez numeral: {char}")
 
-        if value in [100, 10000]:
-            # If current_number is 0, it's a standalone ፻ (100) or ፼ (10000).
-            current_number = (current_number or 1) * value
-            
-            # ፼ acts as a separator. Add the completed segment to total.
-            if value == 10000:
-                total += current_number
-                current_number = 0
-            processed_orders = set() # Reset for next segment
-        else:
-            order = 10 if value % 10 == 0 and value != 0 else 1
-            if order in processed_orders:
-                raise GeezConverterError(f"Invalid Ge'ez numeral sequence near {char} in {geez_str}")
-            processed_orders.add(order)
-            current_number += value
-    
-    # Add any remaining part (for numbers that don't end in ፼)
-    total += current_number
-    return total
+    def parse_below_10000(segment):
+        current_number = 0
+        processed_orders = set()
+        for char in segment:
+            value = reverse_map[char]
+            if value == 100:
+                # A standalone ፻ means one hundred.
+                current_number = (current_number or 1) * value
+                processed_orders = set()
+            else:
+                order = 10 if value % 10 == 0 else 1
+                if order in processed_orders:
+                    raise GeezConverterError(f"Invalid Ge'ez numeral sequence near {char} in {geez_str}")
+                processed_orders.add(order)
+                current_number += value
+        return current_number
+
+    def parse(segment):
+        # ፼ multiplies everything before it by 10000, so ፼፼ is 10^8. Split at the
+        # last ፼: the part after it is below 10000; the part before it (empty
+        # means 1) is parsed the same way and multiplied.
+        split = segment.rfind(SYMBOLS['ten_thousand'])
+        if split == -1:
+            return parse_below_10000(segment)
+        head = segment[:split]
+        return (parse(head) if head else 1) * 10000 + parse_below_10000(segment[split + 1:])
+
+    return parse(geez_str)

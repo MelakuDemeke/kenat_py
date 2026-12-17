@@ -27,9 +27,10 @@ def get_fasting_period(fast_key, ethiopian_year):
 
     if fast_key == FastingKeys.ABIY_TSOME:
         start = movable_feasts.get('abiyTsome', {}).get('ethiopian')
-        end = movable_feasts.get('siklet', {}).get('ethiopian')
-        if start and end:
-            return {'start': start, 'end': end}
+        fasika = movable_feasts.get('fasika', {}).get('ethiopian')
+        if start and fasika:
+            # The 55-day Lent runs through the Saturday before Fasika.
+            return {'start': start, 'end': addDays(fasika, -1)}
         return None
 
     if fast_key == FastingKeys.TSOME_HAWARYAT:

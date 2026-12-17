@@ -12,8 +12,9 @@ class TestGetFastingPeriodChristianFasts2016:
 
     def test_great_lent_abiy_tsome(self):
         period = get_fasting_period(FastingKeys.ABIY_TSOME, self.year)
+        # Megabit 2 (Monday) through Miazia 26, the Saturday before Fasika.
         assert period['start'] == {'year': 2016, 'month': 7, 'day': 2}
-        assert period['end'] == {'year': 2016, 'month': 8, 'day': 25}
+        assert period['end'] == {'year': 2016, 'month': 8, 'day': 26}
 
     def test_apostles_fast_tsome_hawaryat(self):
         period = get_fasting_period(FastingKeys.TSOME_HAWARYAT, self.year)
@@ -54,7 +55,7 @@ class TestGetFastingInfo:
 
         info_en = get_fasting_info(FastingKeys.ABIY_TSOME, self.year, lang='english')
         assert 'Great Lent' in info_en['name']
-        assert info_en['period']['end'] == {'year': 2016, 'month': 8, 'day': 25}
+        assert info_en['period']['end'] == {'year': 2016, 'month': 8, 'day': 26}
 
     def test_nineveh_three_day_period(self):
         info = get_fasting_info(FastingKeys.NINEVEH, self.year)
