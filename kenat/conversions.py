@@ -42,22 +42,25 @@ def toEC(greg_year, greg_month, greg_day):
     # 1. Validate input types
     validate_numeric_inputs('toEC', g_year=greg_year, g_month=greg_month, g_day=greg_day)
     
-    # 2. Validate date validity and range (1900-2100) to match original library
+    # 2. Validate the date. Any valid Gregorian date works: the Ethiopian new year
+    #    is counted from a fixed anchor, so there is no 1900-2100 limit.
     try:
         greg_date = datetime.date(greg_year, greg_month, greg_day)
-        if not (datetime.date(1900, 1, 1) <= greg_date <= datetime.date(2100, 12, 31)):
-             raise InvalidGregorianDateError(greg_year, greg_month, greg_day)
-    except (ValueError, InvalidGregorianDateError): # Catch both invalid dates and out-of-range
+    except (ValueError, TypeError, OverflowError):
         raise InvalidGregorianDateError(greg_year, greg_month, greg_day)
 
     # 3. Determine the corresponding Ethiopian year
-    eth_year = greg_year - 8
-    greg_of_eth_new_year = toGC(eth_year + 1, 1, 1)
-    if greg_date >= greg_of_eth_new_year:
-        eth_year += 1
+    try:
+        eth_year = greg_year - 8
+        greg_of_eth_new_year = toGC(eth_year + 1, 1, 1)
+        if greg_date >= greg_of_eth_new_year:
+            eth_year += 1
 
-    # 4. Calculate the difference in days from that Ethiopian New Year
-    new_year_greg_date = toGC(eth_year, 1, 1)
+        # 4. Calculate the difference in days from that Ethiopian New Year
+        new_year_greg_date = toGC(eth_year, 1, 1)
+    except OverflowError:
+        # Before the first Ethiopian years, which Python's date type can't reach.
+        raise InvalidGregorianDateError(greg_year, greg_month, greg_day)
     days_diff = (greg_date - new_year_greg_date).days
     
     # 5. Convert the day difference into Ethiopian month and day

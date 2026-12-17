@@ -56,12 +56,18 @@ class TestGregorianToEthiopian:
         # Sep 11, 2019 GC -> Pagume 6, 2011 ET
         assert toEC(2019, 9, 11) == {'year': 2011, 'month': 13, 'day': 6}
 
-    def test_out_of_range_year_throws_error(self):
-        # With our updated toEC function, this test should now pass.
+    def test_years_outside_1900_2100_are_supported(self):
+        # Battle of Adwa: 1 March 1896 = Yekatit 23, 1888.
+        assert toEC(1896, 3, 1) == {'year': 1888, 'month': 6, 'day': 23}
+        assert toEC(1800, 1, 1) == {'year': 1792, 'month': 4, 'day': 24}
+        assert toGC(1792, 4, 24).isoformat() == '1800-01-01'
+        assert toEC(2200, 1, 1)['year'] == 2192
+
+    def test_invalid_or_pre_epoch_dates_throw_error(self):
         with pytest.raises(InvalidGregorianDateError):
-            toEC(1800, 1, 1)
+            toEC(2024, 2, 30)
         with pytest.raises(InvalidGregorianDateError):
-            toEC(2200, 1, 1)
+            toEC(1, 1, 1)
             
     def test_invalid_date_throws_error(self):
         with pytest.raises(InvalidGregorianDateError):

@@ -203,19 +203,36 @@ print(Kenat.distance_to_holiday(HolidayNames['fasika'], direction='future', unit
 ```python
 from kenat import get_fasting_period, get_fasting_info, get_fasting_days, is_tsome_dihnet_fast_day, FastingKeys
 
-# Start/end of the fast
+# Start/end of the fast (Great Lent: 55 days, through the Saturday before Fasika)
 lent = get_fasting_period(FastingKeys.ABIY_TSOME, 2017)
-# → {'start': {'year': 2017, 'month': 7, 'day': 16}, 'end': {'year': 2017, 'month': 8, 'day': 12}}
+# → {'start': {'year': 2017, 'month': 6, 'day': 17}, 'end': {'year': 2017, 'month': 8, 'day': 11}}
 
 # Localized name/description alongside the period
 info = get_fasting_info(FastingKeys.FILSETA, 2017, lang='english')
 
-# Every day within the fast
-days = get_fasting_days(FastingKeys.NINEVEH, 2017)
+# Days of a fast that fall in a given month (Nineveh 2017 is Yekatit 3-5)
+days = get_fasting_days(FastingKeys.NINEVEH, 2017, 6)  # → [3, 4, 5]
 
-# Weekly Wednesday/Friday fast (skips the 50 days after Fasika)
+# Weekly Wednesday/Friday fast. Not kept in the 50 days after Fasika, or on
+# Genna and Timket when they fall on a Wednesday or Friday.
 is_tsome_dihnet_fast_day({'year': 2017, 'month': 1, 'day': 6})  # → True/False
+
+# Gahad: when Timket falls on a Wednesday or Friday, its eve (Tir 10) is a fast.
+get_fasting_period(FastingKeys.GAHAD, 2017)  # → None, or Tir 10 as start and end
 ```
+
+### Islamic Holidays
+
+Eid al-Fitr, Eid al-Adha and Moulid use the dates Ethiopia actually observed for
+2018-2025 (Gregorian). Other years are calculated with the tabular Islamic
+calendar and tagged `HolidayTags.ESTIMATED`, because the real date depends on
+moon sighting and can differ by a day.
+
+### Holidays That Changed Over Time
+
+Downfall of the Derg (Ginbot 20, May 28) was a public holiday from 1992 until
+Proclamation No. 1334/2024, so `get_holiday('dergDownfall', year)` returns it
+only for Ethiopian years 1984-2016.
 
 ### Orthodox Saints (Nigs) & Calendar Grid Modes
 
@@ -292,6 +309,15 @@ print(date.to_json())
 ```
 
 Custom exceptions (`InvalidEthiopianDateError`, `UnknownHolidayError`, etc.) also expose `to_json()` for structured error handling/logging.
+
+### Python-style Names
+
+The camelCase functions shared with the other Kenat ports also have snake_case
+names: `to_ec`, `to_gc`, `to_geez`, `to_arabic`, `get_bahire_hasab`,
+`get_movable_holiday` and `diff_breakdown`. Both names work.
+
+`toEC` accepts any Gregorian date from the start of the Ethiopian era onward;
+it is no longer limited to 1900-2100.
 
 ### Geez Numerals
 

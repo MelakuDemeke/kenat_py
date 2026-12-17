@@ -31,6 +31,9 @@ class HolidayTags:
     CULTURAL = "cultural"
     # Commemorated nationally but not a day off (Proclamation No. 1334/2024).
     MEMORIAL = "memorial"
+    # A calculated date (tabular Islamic calendar) that has not been confirmed
+    # against the date Ethiopia actually observed; it may be off by a day.
+    ESTIMATED = "estimated"
     OTHER = "other"
 
 KEY_TO_TEWSAK_MAP = {
@@ -78,6 +81,10 @@ HOLIDAY_INFO = {
   'labour': {
     'name': {'amharic': 'የሰራተኞች ቀን', 'english': 'International Labour Day'},
     'description': {'amharic': 'ዓለም አቀፍ የሠራተኞችና የሥራ መብቶች ቀን ነው።', 'english': 'A global celebration of workers and labor rights.'}
+  },
+  'dergDownfall': {
+    'name': {'amharic': 'ደርግ የወደቀበት ቀን', 'english': 'Downfall of the Derg'},
+    'description': {'amharic': 'የደርግ መንግሥት ግንቦት 20 ቀን 1983 ዓ.ም. መውደቁን ያስታውሳል።', 'english': 'Marks the fall of the Derg regime on May 28, 1991. A public holiday until Proclamation No. 1334/2024.'}
   },
   'patriots': {
     'name': {'amharic': 'የአርበኞች ቀን', 'english': 'Patriots\' Victory Day'},
@@ -191,6 +198,9 @@ FIXED_HOLIDAYS = {
     'adwa': { 'month': 6, 'day': 23, 'tags': [HolidayTags.PUBLIC, HolidayTags.STATE] },
     'labour': { 'month': 8, 'day': 23, 'tags': [HolidayTags.PUBLIC, HolidayTags.STATE] },
     'patriots': { 'month': 8, 'day': 27, 'tags': [HolidayTags.PUBLIC, HolidayTags.STATE] },
+    # Ginbot 20 (May 28). A public holiday from 1992 until Proclamation No. 1334/2024,
+    # so only Ethiopian years 1984-2016 have it.
+    'dergDownfall': { 'month': 9, 'day': 20, 'tags': [HolidayTags.PUBLIC, HolidayTags.STATE], 'years': (1984, 2016) },
 }
 
 # Canonical fasting keys and list to avoid hardcoded strings.
@@ -202,6 +212,7 @@ class FastingKeys:
     FILSETA = 'FILSETA'
     RAMADAN = 'RAMADAN'
     TSOME_DIHENET = 'TSOME_DIHENET'
+    GAHAD = 'GAHAD'
 
 # Fasting metadata similar to HOLIDAY_INFO, with i18n-friendly names and descriptions.
 FASTING_INFO = {
@@ -232,8 +243,8 @@ FASTING_INFO = {
     'TSOME_NEBIYAT': {
         'name': {'amharic': 'የገና-ፆም (ጾመ ነቢያት)', 'english': 'Fast of the Prophets (Tsome Nebiyat)'},
         'description': {
-            'amharic': 'ከህዳር 15 እስከ ታሕሳስ 28 ድረስ የሚጠብቅ የቋሚ ጾም ነው።',
-            'english': 'A fixed fast observed from Hidar 15 to Tahsas 28.',
+            'amharic': 'ከህዳር 15 እስከ ገና ዋዜማ (ታሕሳስ 28) ድረስ የሚጠበቅ የቋሚ ጾም ነው።',
+            'english': 'A fixed fast observed from Hidar 15 to the eve of Genna (Tahsas 28, or Tahsas 27 in the year after a leap year).',
         },
         'tags': [HolidayTags.RELIGIOUS, HolidayTags.CHRISTIAN],
     },
@@ -262,3 +273,32 @@ FASTING_INFO = {
         'tags': [HolidayTags.RELIGIOUS, HolidayTags.CHRISTIAN],
     },
 }
+
+FASTING_INFO['GAHAD'] = {
+    'name': {'amharic': 'ገሀድ', 'english': 'Gahad (Eve of Timket)'},
+    'description': {
+        'amharic': 'ጥምቀት ረቡዕ ወይም ዓርብ ሲውል የሳምንቱ ጾም ወደ ዋዜማው (ጥር 10) ይዛወራል።',
+        'english': 'When Timket falls on a Wednesday or Friday, the weekly fast moves to its eve (Tir 10).',
+    },
+    'tags': [HolidayTags.RELIGIOUS, HolidayTags.CHRISTIAN],
+}
+
+# Islamic holiday dates Ethiopia actually observed (Gregorian year, month, day).
+# They replace the tabular calculation, which can be a day off because the real
+# date depends on moon sighting. Source: python-holidays' confirmed Ethiopian
+# dates (2018-2025), cross-checked with published Ethiopian holiday lists.
+CONFIRMED_ISLAMIC_HOLIDAYS = {
+    'eidFitr': [
+        (2018, 6, 15), (2019, 6, 4), (2020, 5, 24), (2021, 5, 13),
+        (2022, 5, 2), (2023, 4, 21), (2024, 4, 10), (2025, 3, 30),
+    ],
+    'eidAdha': [
+        (2018, 8, 22), (2019, 8, 11), (2020, 7, 31), (2021, 7, 20),
+        (2022, 7, 9), (2023, 6, 28), (2024, 6, 16), (2025, 6, 6),
+    ],
+    'moulid': [
+        (2018, 11, 21), (2019, 11, 10), (2020, 10, 29), (2021, 10, 18),
+        (2022, 10, 8), (2023, 9, 27), (2024, 9, 15), (2025, 9, 5),
+    ],
+}
+

@@ -90,15 +90,20 @@ def test_get_movable_holiday_unknown_key():
 # -------------------
 
 def test_returns_correct_moulid_date_2016():
+    # Observed in Ethiopia on 27 September 2023 (confirmed date, not the
+    # tabular calculation, which gives a day earlier).
     holiday = get_holiday('moulid', 2016)
     assert holiday is not None
-    assert holiday['ethiopian'] == {'year': 2016, 'month': 1, 'day': 15}
+    assert holiday['ethiopian'] == {'year': 2016, 'month': 1, 'day': 16}
+    assert 'estimated' not in holiday['tags']
 
 
 def test_returns_correct_eid_fitr_date_2016():
+    # Observed in Ethiopia on 10 April 2024.
     holiday = get_holiday('eidFitr', 2016)
     assert holiday is not None
-    assert holiday['ethiopian'] == {'year': 2016, 'month': 8, 'day': 1}
+    assert holiday['ethiopian'] == {'year': 2016, 'month': 8, 'day': 2}
+    assert 'estimated' not in holiday['tags']
 
 
 def test_returns_correct_eid_adha_date_2016():

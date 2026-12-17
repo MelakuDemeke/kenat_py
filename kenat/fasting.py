@@ -6,7 +6,10 @@ range finder.
 from .bahire_hasab import getBahireHasab
 from .holidays import find_hijri_month_ranges
 from .day_arithmetic import addDays, diffInDays
-from .constants import FASTING_INFO, FastingKeys
+import datetime
+
+from .constants import FASTING_INFO, FastingKeys, CONFIRMED_ISLAMIC_HOLIDAYS
+from .conversions import toGC, toEC
 from .utils import get_weekday, get_ethiopian_days_in_month, is_ethiopian_leap_year, validate_numeric_inputs, validate_ethiopian_date_object
 
 
@@ -63,9 +66,39 @@ def get_fasting_period(fast_key, ethiopian_year):
 
     if fast_key == FastingKeys.RAMADAN:
         ranges = find_hijri_month_ranges(ethiopian_year, 9)
-        return ranges[0] if ranges else None
+        if not ranges:
+            return None
+        return _align_ramadan_end_with_confirmed_eid(ranges[0])
+
+    if fast_key == FastingKeys.GAHAD:
+        # When Timket (Tir 11) falls on a Wednesday or Friday, the weekly fast
+        # moves to its eve, Tir 10. (Genna's eve is already inside Tsome Nebiyat.)
+        timket = {'year': ethiopian_year, 'month': 5, 'day': 11}
+        if get_weekday(timket) in (3, 5):
+            eve = {'year': ethiopian_year, 'month': 5, 'day': 10}
+            return {'start': eve, 'end': eve}
+        return None
 
     return None
+
+
+def _align_ramadan_end_with_confirmed_eid(period):
+    """Ramadan ends the day before Eid al-Fitr. If Ethiopia's observed Eid date
+    is known (and close to the calculated one), end the fast the day before it."""
+    end_gc = toGC(period['end']['year'], period['end']['month'], period['end']['day'])
+    calculated_eid = end_gc + datetime.timedelta(days=1)
+    for y, m, d in CONFIRMED_ISLAMIC_HOLIDAYS.get('eidFitr', []):
+        eid = datetime.date(y, m, d)
+        if abs((eid - calculated_eid).days) <= 3:
+            last = eid - datetime.timedelta(days=1)
+            return {'start': period['start'], 'end': toEC(last.year, last.month, last.day)}
+    return period
+
+
+def _is_genna_or_timket(et_date):
+    year, month, day = et_date['year'], et_date['month'], et_date['day']
+    genna_day = 28 if is_ethiopian_leap_year(year - 1) else 29
+    return (month == 4 and day == genna_day) or (month == 5 and day == 11)
 
 
 def get_fasting_info(fast_key, ethiopian_year, lang='amharic'):
@@ -116,6 +149,8 @@ def is_tsome_dihnet_fast_day(et_date):
     - Fasting occurs every Wednesday and Friday.
     - Exception: for the 50 days after Easter (Fasika) up to and including Pentecost
       (Paraclete), Wednesdays and Fridays are NOT considered fasting days.
+    - Exception: Genna and Timket are not fasting days when they fall on a
+      Wednesday or Friday.
 
     Args:
         et_date (dict): Ethiopian date {'year', 'month', 'day'}.
@@ -128,6 +163,11 @@ def is_tsome_dihnet_fast_day(et_date):
     weekday = get_weekday(et_date)  # 0=Sun ... 6=Sat
     is_wed_or_fri = weekday in (3, 5)
     if not is_wed_or_fri:
+        return False
+
+    # Genna and Timket are feasts: when they fall on a Wednesday or Friday the
+    # weekly fast is not kept that day (it moves to the eve, see GAHAD).
+    if _is_genna_or_timket(et_date):
         return False
 
     # Get Easter (Fasika) for the year and apply the 50-day exception window.
