@@ -98,6 +98,8 @@ get_holidays_for_year(2017, filter_by=HolidayTags.PUBLIC)
 get_holidays_for_year(2017, filter_by=[HolidayTags.CHRISTIAN, HolidayTags.MUSLIM])
 ```
 
+`public` returns the 12 days off set by Proclamation No. 1334/2024. Martyrs' Day and Nations, Nationalities and Peoples' Day are tagged `memorial` (commemorated, not a day off).
+
 ### Check if a Date is a Holiday
 
 ```python
