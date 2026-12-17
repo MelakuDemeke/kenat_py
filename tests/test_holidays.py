@@ -1,7 +1,7 @@
 import datetime
 import pytest
 from kenat.conversions import toGC
-from kenat.holidays import get_holidays_in_month, get_holiday
+from kenat.holidays import get_holidays_in_month, get_holiday, get_holidays_for_year
 from kenat.bahire_hasab import getMovableHoliday
 from kenat.exceptions import InvalidInputTypeError, UnknownHolidayError
 
@@ -90,15 +90,20 @@ def test_get_movable_holiday_unknown_key():
 # -------------------
 
 def test_returns_correct_moulid_date_2016():
+    # Observed in Ethiopia on 27 September 2023 (confirmed date, not the
+    # tabular calculation, which gives a day earlier).
     holiday = get_holiday('moulid', 2016)
     assert holiday is not None
-    assert holiday['ethiopian'] == {'year': 2016, 'month': 1, 'day': 15}
+    assert holiday['ethiopian'] == {'year': 2016, 'month': 1, 'day': 16}
+    assert 'estimated' not in holiday['tags']
 
 
 def test_returns_correct_eid_fitr_date_2016():
+    # Observed in Ethiopia on 10 April 2024.
     holiday = get_holiday('eidFitr', 2016)
     assert holiday is not None
-    assert holiday['ethiopian'] == {'year': 2016, 'month': 8, 'day': 1}
+    assert holiday['ethiopian'] == {'year': 2016, 'month': 8, 'day': 2}
+    assert 'estimated' not in holiday['tags']
 
 
 def test_returns_correct_eid_adha_date_2016():
@@ -166,3 +171,14 @@ def test_genna_always_falls_on_january_7():
 def test_get_holidays_in_month_lists_genna_on_tahsas_28_in_2016():
     genna = next(h for h in get_holidays_in_month(2016, 4) if h['key'] == 'gena')
     assert genna['ethiopian']['day'] == 28
+
+
+def test_public_filter_matches_the_12_legal_days_off():
+    # Proclamation No. 1334/2024: 12 public holidays (days off); Martyrs' Day and Nations, Nationalities and Peoples' Day are memorial days only.
+    keys = sorted(h['key'] for h in get_holidays_for_year(2018, filter_by='public'))
+    assert keys == sorted(['enkutatash', 'meskel', 'gena', 'timket', 'adwa', 'labour', 'patriots', 'siklet', 'fasika', 'eidFitr', 'eidAdha', 'moulid'])
+
+
+def test_memorial_days_are_not_public():
+    memorial = sorted(h['key'] for h in get_holidays_for_year(2018, filter_by='memorial'))
+    assert memorial == ['beherbehereseb', 'martyrsDay']

@@ -98,6 +98,8 @@ get_holidays_for_year(2017, filter_by=HolidayTags.PUBLIC)
 get_holidays_for_year(2017, filter_by=[HolidayTags.CHRISTIAN, HolidayTags.MUSLIM])
 ```
 
+`public` returns the 12 days off set by Proclamation No. 1334/2024. Martyrs' Day and Nations, Nationalities and Peoples' Day are tagged `memorial` (commemorated, not a day off).
+
 ### Check if a Date is a Holiday
 
 ```python
@@ -201,19 +203,78 @@ print(Kenat.distance_to_holiday(HolidayNames['fasika'], direction='future', unit
 ```python
 from kenat import get_fasting_period, get_fasting_info, get_fasting_days, is_tsome_dihnet_fast_day, FastingKeys
 
-# Start/end of the fast
+# Start/end of the fast (Great Lent: 55 days, through the Saturday before Fasika)
 lent = get_fasting_period(FastingKeys.ABIY_TSOME, 2017)
-# → {'start': {'year': 2017, 'month': 7, 'day': 16}, 'end': {'year': 2017, 'month': 8, 'day': 12}}
+# → {'start': {'year': 2017, 'month': 6, 'day': 17}, 'end': {'year': 2017, 'month': 8, 'day': 11}}
 
 # Localized name/description alongside the period
 info = get_fasting_info(FastingKeys.FILSETA, 2017, lang='english')
 
-# Every day within the fast
-days = get_fasting_days(FastingKeys.NINEVEH, 2017)
+# Days of a fast that fall in a given month (Nineveh 2017 is Yekatit 3-5)
+days = get_fasting_days(FastingKeys.NINEVEH, 2017, 6)  # → [3, 4, 5]
 
-# Weekly Wednesday/Friday fast (skips the 50 days after Fasika)
+# Weekly Wednesday/Friday fast. Not kept in the 50 days after Fasika, or on
+# Genna and Timket when they fall on a Wednesday or Friday.
 is_tsome_dihnet_fast_day({'year': 2017, 'month': 1, 'day': 6})  # → True/False
+
+# Gahad: the eves of Timket (Tir 10) and Genna, kept as fast days every year.
+get_fasting_period(FastingKeys.GAHAD, 2017)        # → Tir 10, 2017 as start and end
+get_fasting_period(FastingKeys.GAHAD_GENNA, 2017)  # → Tahsas 28 (27 after a leap year)
 ```
+
+Orthodox fasts available as `FastingKeys`: `TSOME_NEBIYAT` (Hidar 15 to the eve of
+Genna), `GAHAD_GENNA`, `GAHAD`, `NINEVEH`, `ABIY_TSOME` (55 days) and its three
+parts `TSOME_HIRKAL` (8 days), `TSOME_ARBA` (40 days) and `HIMAMAT` (Holy Week,
+7 days), `TSOME_HAWARYAT`, `FILSETA` (Nehase 1-15), `TSOME_DIHENET` (Wednesdays
+and Fridays) and the optional `TSOME_TSIGE` (Meskerem 26 to Hidar 6, tagged
+`optional`). The weekly fast is not kept in the 50 days after Fasika, or on
+Genna, Timket and Meskel when they fall on a Wednesday or Friday.
+
+### Hijri Calendar and Muslim Mode
+
+Hijri dates use the Umm al-Qura calendar (1924-2077; the arithmetic Islamic
+calendar outside that range). The same table is built into every Kenat port.
+The real month start depends on moon sighting, so every function takes an
+`adjustment` of -2 to 2 days.
+
+```python
+from kenat import toHijri, fromHijri, format_hijri, get_islamic_observances, MonthGrid
+
+toHijri(2019, 4, 8)                  # → {'year': 1448, 'month': 7, 'day': 8}
+toHijri(2019, 4, 8, adjustment=-1)   # → {'year': 1448, 'month': 7, 'day': 7}
+fromHijri(1447, 9, 1)                # → {'year': 2018, 'month': 6, 'day': 11} (1 Ramadan 1447)
+format_hijri(toHijri(2019, 4, 8), 'english')  # → '8 Rajab 1448 AH'
+
+# Islamic New Year, Ashura, Isra and Mi'raj, Mid-Sha'ban, Ramadan start/end,
+# Laylat al-Qadr, first ten of Dhul Hijjah (start/end), Day of Arafah, six days
+# of Shawwal (start/end), and Sunnah fast days (Mondays/Thursdays, Ayyam al-Bid).
+get_islamic_observances(2018, lang='english')
+
+# Muslim mode: Hijri date on every day, Islamic holidays, observances and Jummah.
+grid = MonthGrid.create(2018, 7, mode='muslim', weekday_lang='english', hijri_adjustment=0)
+grid['hijri_months']           # → Ramadan and Shawwal 1447
+grid['flat_days'][5]['hijri']  # → {'year': 1447, 'month': 9, 'day': ..., 'month_name': 'Ramadan'}
+```
+
+Each observance has a `kind` (`day`, `night`, `fast`, `start` or `end`) and tags:
+`observance` for notable days, nights and period markers, `sunnah-fast` for
+voluntary fast days. Sunnah fasts are not marked during Ramadan, on Eid, or on
+the days of Tashriq. Days tied to an Eid (end of Ramadan, Day of Arafah, ...)
+follow Kenat's Eid date, which uses Ethiopia's observed date when it is known.
+Pass `show_hijri=True` to show Hijri dates in any other mode.
+
+### Islamic Holidays
+
+Eid al-Fitr, Eid al-Adha and Moulid use the dates Ethiopia actually observed for
+2018-2025 (Gregorian). Other years are calculated with the tabular Islamic
+calendar and tagged `HolidayTags.ESTIMATED`, because the real date depends on
+moon sighting and can differ by a day.
+
+### Holidays That Changed Over Time
+
+Downfall of the Derg (Ginbot 20, May 28) was a public holiday from 1992 until
+Proclamation No. 1334/2024, so `get_holiday('dergDownfall', year)` returns it
+only for Ethiopian years 1984-2016.
 
 ### Orthodox Saints (Nigs) & Calendar Grid Modes
 
@@ -290,6 +351,15 @@ print(date.to_json())
 ```
 
 Custom exceptions (`InvalidEthiopianDateError`, `UnknownHolidayError`, etc.) also expose `to_json()` for structured error handling/logging.
+
+### Python-style Names
+
+The camelCase functions shared with the other Kenat ports also have snake_case
+names: `to_ec`, `to_gc`, `to_geez`, `to_arabic`, `get_bahire_hasab`,
+`get_movable_holiday` and `diff_breakdown`. Both names work.
+
+`toEC` accepts any Gregorian date from the start of the Ethiopian era onward;
+it is no longer limited to 1900-2100.
 
 ### Geez Numerals
 

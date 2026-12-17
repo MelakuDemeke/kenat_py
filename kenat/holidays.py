@@ -1,7 +1,9 @@
 import json
 import datetime
-from . import conversions, bahire_hasab
+from . import conversions, bahire_hasab, hijri
 from .constants import (
+    CONFIRMED_ISLAMIC_HOLIDAYS,
+    HolidayTags,
     FIXED_HOLIDAYS,
     MOVABLE_HOLIDAYS,
     HOLIDAY_INFO,
@@ -10,93 +12,102 @@ from .constants import (
 from .utils import is_ethiopian_leap_year, validate_numeric_inputs
 from .exceptions import InvalidInputTypeError
 
-def _find_all_islamic_occurrences(ethiopian_year, hijri_month, hijri_day):
-    """
-    Finds all occurrences of an Islamic date within an Ethiopian year.
-    This version is a faithful port of the original JS logic.
-    """
-    start_gc = conversions.toGC(ethiopian_year, 1, 1)
-    end_gc = conversions.toGC(ethiopian_year, 13, 5)
-    
-    occurrences = []
-    
-    # Check both the Gregorian year of the start and end of the Ethiopian year
-    for g_year in range(start_gc.year, end_gc.year + 1):
-        # Get the Hijri year at the start of this Gregorian year
-        hijri_year_at_start = conversions.getHijriYear(datetime.date(g_year, 1, 1))
-        
-        # An Islamic date can only fall in one of two Hijri years for a given Gregorian year
-        for h_year in [hijri_year_at_start, hijri_year_at_start + 1]:
-            # Use our new search-based conversion function
-            greg_date = conversions.hijriToGregorian(h_year, hijri_month, hijri_day, g_year)
-            
-            if greg_date: # If a date was found
-                ec_date = conversions.toEC(greg_date.year, greg_date.month, greg_date.day)
-                if ec_date['year'] == ethiopian_year:
-                    occurrences.append({
-                        'gregorian': {'year': greg_date.year, 'month': greg_date.month, 'day': greg_date.day},
-                        'ethiopian': ec_date
-                    })
-                
-    # Remove duplicates
-    return list({json.dumps(item['ethiopian']): item for item in occurrences}.values())
+_ISLAMIC_HIJRI_DATES = {
+    'moulid': (3, 12),
+    'eidFitr': (10, 1),
+    'eidAdha': (12, 10),
+}
 
-def find_hijri_month_ranges(ethiopian_year, hijri_month):
+
+def _calculated_islamic_dates(start_gc, end_gc, hijri_month, hijri_day):
+    """Gregorian dates between start_gc and end_gc (inclusive) whose Umm al-Qura
+    Hijri date is hijri_month/hijri_day."""
+    found = []
+    day = start_gc
+    while day <= end_gc:
+        h = hijri.gregorian_to_hijri(day)
+        if h['month'] == hijri_month and h['day'] == hijri_day:
+            found.append(day)
+        day += datetime.timedelta(days=1)
+    return found
+
+
+def _find_all_islamic_occurrences(ethiopian_year, holiday_key):
     """
-    Finds the start and end dates of a specific Hijri month that falls within an
-    Ethiopian year. Used to compute the Ramadan fasting range.
+    Finds every occurrence of an Islamic holiday in an Ethiopian year.
+
+    Dates come from the Umm al-Qura calendar (see hijri.py). When Ethiopia's observed date
+    for that occurrence is known (CONFIRMED_ISLAMIC_HOLIDAYS), it replaces the
+    calculated one; otherwise the occurrence is marked unconfirmed (estimated).
+    """
+    hijri_month, hijri_day = _ISLAMIC_HIJRI_DATES[holiday_key]
+    confirmed = [datetime.date(*d) for d in CONFIRMED_ISLAMIC_HOLIDAYS.get(holiday_key, [])]
+
+    # Search a few days past the year's edges: a confirmed date can move an
+    # occurrence across the Ethiopian new year.
+    start_gc = conversions.toGC(ethiopian_year, 1, 1) - datetime.timedelta(days=5)
+    end_gc = conversions.toGC(ethiopian_year + 1, 1, 1) + datetime.timedelta(days=4)
+
+    occurrences = []
+    for calculated in _calculated_islamic_dates(start_gc, end_gc, hijri_month, hijri_day):
+        observed = next((c for c in confirmed if abs((c - calculated).days) <= 3), None)
+        greg_date = observed or calculated
+        ec_date = conversions.toEC(greg_date.year, greg_date.month, greg_date.day)
+        if ec_date['year'] == ethiopian_year:
+            occurrences.append({
+                'gregorian': {'year': greg_date.year, 'month': greg_date.month, 'day': greg_date.day},
+                'ethiopian': ec_date,
+                'confirmed': observed is not None,
+            })
+    return occurrences
+
+
+def _islamic_holiday(holiday_key, data, lang):
+    info = HOLIDAY_INFO[holiday_key]
+    tags = list(MOVABLE_HOLIDAYS[holiday_key]['tags'])
+    if not data['confirmed']:
+        tags.append(HolidayTags.ESTIMATED)
+    return {
+        'key': holiday_key, 'tags': tags, 'movable': True,
+        'name': info.get('name', {}).get(lang) or info.get('name', {}).get('english'),
+        'description': info.get('description', {}).get(lang) or info.get('description', {}).get('english'),
+        'ethiopian': data['ethiopian'], 'gregorian': data['gregorian'],
+    }
+
+
+def find_hijri_month_ranges(ethiopian_year, hijri_month, adjustment=0):
+    """
+    Finds the start and end dates of a specific Hijri month (Umm al-Qura) that
+    overlaps an Ethiopian year. Used to compute the Ramadan fasting range.
 
     Args:
         ethiopian_year (int): The Ethiopian year.
         hijri_month (int): The Hijri month to find (e.g., 9 for Ramadan).
+        adjustment (int): Hijri day adjustment, -2..2 (see hijri.py).
 
     Returns:
-        list[dict]: A list of {'start': EthiopianDate, 'end': EthiopianDate} ranges.
+        list[dict]: A list of {'start': EthiopianDate, 'end': EthiopianDate} ranges,
+            in date order.
     """
     start_gc = conversions.toGC(ethiopian_year, 1, 1)
-    end_gc = conversions.toGC(ethiopian_year, 13, 5)
+    end_gc = conversions.toGC(ethiopian_year + 1, 1, 1) - datetime.timedelta(days=1)
+    first_year = hijri.gregorian_to_hijri(start_gc, adjustment)['year']
     ranges = []
-
-    def find_range_in_gregorian_year(g_year):
-        hijri_year_at_start = conversions.getHijriYear(datetime.date(g_year, 1, 1))
-        hijri_years_to_check = [hijri_year_at_start - 1, hijri_year_at_start, hijri_year_at_start + 1]
-
-        for h_year in hijri_years_to_check:
-            start_date_gregorian = conversions.hijriToGregorian(h_year, hijri_month, 1, g_year)
-            if not start_date_gregorian:
-                continue
-
-            next_month = 1 if hijri_month == 12 else hijri_month + 1
-            next_year = h_year + 1 if hijri_month == 12 else h_year
-
-            end_date_candidate = (
-                conversions.hijriToGregorian(next_year, next_month, 1, g_year)
-                or conversions.hijriToGregorian(next_year, next_month, 1, g_year + 1)
-            )
-            if not end_date_candidate:
-                continue
-            end_date_gregorian = end_date_candidate - datetime.timedelta(days=1)
-
-            start_ec = conversions.toEC(start_date_gregorian.year, start_date_gregorian.month, start_date_gregorian.day)
-            end_ec = conversions.toEC(end_date_gregorian.year, end_date_gregorian.month, end_date_gregorian.day)
-
-            if start_ec['year'] == ethiopian_year or end_ec['year'] == ethiopian_year:
-                ranges.append({'start': start_ec, 'end': end_ec})
-
-    find_range_in_gregorian_year(start_gc.year)
-    if start_gc.year != end_gc.year:
-        find_range_in_gregorian_year(end_gc.year)
-
-    unique_ranges = list({
-        f"{item['start']['year']}/{item['start']['month']}/{item['start']['day']}": item
-        for item in ranges
-    }.values())
-    return unique_ranges
+    for h_year in (first_year - 1, first_year, first_year + 1):
+        start = hijri.hijri_to_gregorian(h_year, hijri_month, 1, adjustment)
+        end = start + datetime.timedelta(days=hijri.hijri_month_length(h_year, hijri_month) - 1)
+        if end < start_gc or start > end_gc:
+            continue
+        ranges.append({
+            'start': conversions.toEC(start.year, start.month, start.day),
+            'end': conversions.toEC(end.year, end.month, end.day),
+        })
+    return ranges
 
 
-_get_all_moulid_dates = lambda year: _find_all_islamic_occurrences(year, 3, 12)
-_get_all_eid_fitr_dates = lambda year: _find_all_islamic_occurrences(year, 10, 1)
-_get_all_eid_adha_dates = lambda year: _find_all_islamic_occurrences(year, 12, 10)
+_get_all_moulid_dates = lambda year: _find_all_islamic_occurrences(year, 'moulid')
+_get_all_eid_fitr_dates = lambda year: _find_all_islamic_occurrences(year, 'eidFitr')
+_get_all_eid_adha_dates = lambda year: _find_all_islamic_occurrences(year, 'eidAdha')
 
 def _fixed_holiday_day(holiday_key, eth_year, day):
     """Genna stays on Julian December 25 (Gregorian January 7). After a leap
@@ -119,6 +130,9 @@ def get_holiday(holiday_key, eth_year, lang='amharic'):
 
     if holiday_key in FIXED_HOLIDAYS:
         rules = FIXED_HOLIDAYS[holiday_key]
+        years = rules.get('years')
+        if years and not years[0] <= eth_year <= years[1]:
+            return None
         return {
             'key': holiday_key, 'tags': rules.get('tags', []), 'movable': False,
             'name': name, 'description': description,
@@ -142,11 +156,7 @@ def get_holiday(holiday_key, eth_year, lang='amharic'):
     elif holiday_key == 'moulid': all_dates = _get_all_moulid_dates(eth_year)
     
     if all_dates:
-        data = all_dates[0]
-        return {
-            'key': holiday_key, 'tags': MOVABLE_HOLIDAYS.get(holiday_key, {}).get('tags', []), 'movable': True,
-            'name': name, 'description': description, 'ethiopian': data['ethiopian'], 'gregorian': data['gregorian']
-        }
+        return _islamic_holiday(holiday_key, all_dates[0], lang)
     
     return None
 
@@ -177,13 +187,7 @@ def get_holidays_in_month(eth_year, eth_month, lang='amharic', filter_by=None):
                     for h in all_holidays_for_month
                 )
                 if not is_duplicate:
-                    info = HOLIDAY_INFO[key]
-                    all_holidays_for_month.append({
-                        'key': key, 'tags': MOVABLE_HOLIDAYS[key]['tags'], 'movable': True,
-                        'name': info.get('name', {}).get(lang) or info.get('name', {}).get('english'),
-                        'description': info.get('description', {}).get(lang) or info.get('description', {}).get('english'),
-                        'ethiopian': data['ethiopian'], 'gregorian': data['gregorian'],
-                    })
+                    all_holidays_for_month.append(_islamic_holiday(key, data, lang))
 
     filter_tags = filter_by if isinstance(filter_by, list) else ([filter_by] if filter_by else None)
     final_holidays = all_holidays_for_month
@@ -193,7 +197,6 @@ def get_holidays_in_month(eth_year, eth_month, lang='amharic', filter_by=None):
     final_holidays.sort(key=lambda x: x['ethiopian']['day'])
     return final_holidays
 
-# --- THIS FUNCTION WAS MISSING AND IS NOW ADDED ---
 def get_holidays_for_year(eth_year, lang='amharic', filter_by=None):
     """Gets all holidays for a given Ethiopian year."""
     validate_numeric_inputs('get_holidays_for_year', eth_year=eth_year)
@@ -209,16 +212,7 @@ def get_holidays_for_year(eth_year, lang='amharic', filter_by=None):
     # Process all occurrences of Islamic holidays 
     def add_muslim_holidays(key, date_array):
         for data in date_array:
-            info = HOLIDAY_INFO[key]
-            all_holidays_for_year.append({
-                'key': key,
-                'tags': MOVABLE_HOLIDAYS[key]['tags'],
-                'movable': True,
-                'name': info.get('name', {}).get(lang) or info.get('name', {}).get('english'),
-                'description': info.get('description', {}).get(lang) or info.get('description', {}).get('english'),
-                'ethiopian': data['ethiopian'],
-                'gregorian': data['gregorian'],
-            })
+            all_holidays_for_year.append(_islamic_holiday(key, data, lang))
 
     add_muslim_holidays('moulid', _get_all_moulid_dates(eth_year))
     add_muslim_holidays('eidFitr', _get_all_eid_fitr_dates(eth_year))

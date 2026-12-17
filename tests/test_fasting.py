@@ -28,7 +28,8 @@ class TestGetFastingPeriodChristianFasts2016:
     def test_fast_of_the_prophets(self):
         period = get_fasting_period(FastingKeys.TSOME_NEBIYAT, self.year)
         assert period['start'] == {'year': 2016, 'month': 3, 'day': 15}
-        assert period['end'] == {'year': 2016, 'month': 4, 'day': 28}
+        # 2016 follows a leap year, so Genna is on Tahsas 28 and the fast ends Tahsas 27.
+        assert period['end'] == {'year': 2016, 'month': 4, 'day': 27}
 
 
 class TestGetFastingPeriodEdgeCases:
@@ -75,7 +76,7 @@ class TestGetFastingInfo:
         assert info['key'] == FastingKeys.FILSETA
         assert info['name'] == 'ፍልሰታ'
         assert info['period']['start'] == {'year': 2016, 'month': 12, 'day': 1}
-        assert info['period']['end'] == {'year': 2016, 'month': 12, 'day': 14}
+        assert info['period']['end'] == {'year': 2016, 'month': 12, 'day': 15}
 
     def test_tsome_dihenet_has_no_contiguous_period(self):
         info = get_fasting_info(FastingKeys.TSOME_DIHENET, self.year)
@@ -139,3 +140,17 @@ class TestOrthodoxWeeklyFasting:
                 found = True
                 break
         assert found
+
+
+class TestTsomeNebiyatEndsOnTheEveOfGenna:
+    @pytest.mark.parametrize('year', [1893, 1950, 2000, 2015, 2016, 2017, 2018, 2019, 2020, 2050, 2091])
+    def test_ends_the_day_before_genna(self, year):
+        from kenat.holidays import get_holiday
+        period = get_fasting_period(FastingKeys.TSOME_NEBIYAT, year)
+        genna = get_holiday('gena', year)['ethiopian']
+        assert period['start'] == {'year': year, 'month': 3, 'day': 15}
+        assert addDays(period['end'], 1) == genna
+
+    def test_tahsas_28_in_an_ordinary_year(self):
+        period = get_fasting_period(FastingKeys.TSOME_NEBIYAT, 2017)
+        assert period['end'] == {'year': 2017, 'month': 4, 'day': 28}
