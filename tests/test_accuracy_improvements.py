@@ -120,3 +120,26 @@ def test_snake_case_aliases():
     assert kenat.to_arabic('፳፻፲፰') == 2018
     assert kenat.get_bahire_hasab(2016)['ameteAlem'] == 7516
     assert kenat.get_movable_holiday('TINSAYE', 2016) == {'year': 2016, 'month': 8, 'day': 27}
+
+
+# --- Distance to holidays that only existed in some years -------------------
+
+def test_distance_to_a_holiday_outside_its_years(mocker):
+    from kenat import Kenat
+    from kenat.exceptions import KenatError, UnknownHolidayError
+    # Pretend today is Tahsas 8, 2019 (17 December 2026): the last Downfall of
+    # the Derg holiday was Ginbot 20, 2016 (28 May 2024), 933 days earlier.
+    real_init = Kenat.__init__
+
+    def fake_init(self, *args, **kwargs):
+        if not args and not kwargs:
+            return real_init(self, {'year': 2019, 'month': 4, 'day': 8})
+        return real_init(self, *args, **kwargs)
+
+    mocker.patch.object(Kenat, '__init__', fake_init)
+    assert Kenat.distance_to_holiday('dergDownfall', direction='past', units=['days'])['totalDays'] == 933
+    assert Kenat.distance_to_holiday('dergDownfall', units=['days'])['totalDays'] == 933
+    with pytest.raises(KenatError):
+        Kenat.distance_to_holiday('dergDownfall', direction='future')
+    with pytest.raises(UnknownHolidayError):
+        Kenat.distance_to_holiday('notAHoliday')

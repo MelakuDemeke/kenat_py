@@ -10,6 +10,8 @@ from . import (
 )
 from .time import Time
 from .exceptions import (
+    KenatError,
+    UnknownHolidayError,
     UnrecognizedInputError,
     InvalidDateFormatError,
     InvalidEthiopianDateError,
@@ -384,17 +386,23 @@ class Kenat:
     @staticmethod
     def distance_to_holiday(holiday_key, direction='auto', units=None, output='object', lang='english'):
         """Returns the distance from today to the given holiday's nearest occurrence."""
+        if holiday_key not in holidays.HOLIDAY_INFO:
+            raise UnknownHolidayError(holiday_key)
         today = Kenat()
         next_occurrence = Kenat._get_holiday_occurrence(holiday_key, today._ethiopian, 'next')
         prev_occurrence = Kenat._get_holiday_occurrence(holiday_key, today._ethiopian, 'prev')
 
-        target = next_occurrence
         if direction == 'past':
             target = prev_occurrence
-        if direction == 'auto':
-            d_next = abs(day_arithmetic.diffInDays(next_occurrence._ethiopian, today._ethiopian))
-            d_prev = abs(day_arithmetic.diffInDays(prev_occurrence._ethiopian, today._ethiopian))
-            target = next_occurrence if d_next <= d_prev else prev_occurrence
+        elif direction == 'auto':  # whichever existing occurrence is closer
+            options = [o for o in (next_occurrence, prev_occurrence) if o is not None]
+            target = min(options, key=lambda o: abs(day_arithmetic.diffInDays(o._ethiopian, today._ethiopian))) \
+                if options else None
+        else:
+            target = next_occurrence
+        if target is None:
+            when = {'past': 'past ', 'auto': ''}.get(direction, 'upcoming ')
+            raise KenatError(f"No {when}occurrence of holiday '{holiday_key}' within 200 years of today.")
 
         return today.distance_to(target, units=units, output=output, lang=lang)
 
@@ -439,25 +447,35 @@ class Kenat:
 
     @staticmethod
     def _get_holiday_occurrence(holiday_key, ref_eth, which):
-        this_year = holidays.get_holiday(holiday_key, ref_eth['year'])
-        prev_year = holidays.get_holiday(holiday_key, ref_eth['year'] - 1)
-        next_year = holidays.get_holiday(holiday_key, ref_eth['year'] + 1)
-        candidates = [Kenat(h['ethiopian']) for h in (this_year, prev_year, next_year) if h]
+        """
+        Nearest occurrence of a holiday on or after (which='next') or on or before
+        (which='prev') the reference date, or None if there is none.
+
+        Looks at the reference year and the years either side first, then further
+        out (up to 200 years), so holidays that only existed in some years (e.g.
+        dergDownfall, 1984-2016) are still found.
+        """
         ref = Kenat(dict(ref_eth))
 
         def dist(candidate):
             return day_arithmetic.diffInDays(candidate._ethiopian, ref._ethiopian)
 
-        sorted_by_abs_dist = sorted(candidates, key=lambda c: abs(dist(c)))
-
-        if which == 'prev':
-            past = [c for c in candidates if dist(c) <= 0]
-            past.sort(key=lambda c: abs(dist(c)))
-            return past[0] if past else (sorted_by_abs_dist[0] if sorted_by_abs_dist else None)
-
-        future = [c for c in candidates if dist(c) >= 0]
-        future.sort(key=lambda c: abs(dist(c)))
-        return future[0] if future else (sorted_by_abs_dist[0] if sorted_by_abs_dist else None)
+        step = 1 if which == 'next' else -1
+        for offset in range(0, 201):
+            years = (ref_eth['year'] - 1, ref_eth['year'], ref_eth['year'] + 1) if offset == 0 \
+                else (ref_eth['year'] + step * (offset + 1),)
+            candidates = []
+            for year in years:
+                holiday = holidays.get_holiday(holiday_key, year)
+                if holiday:
+                    candidates.append(Kenat(holiday['ethiopian']))
+            if which == 'prev':
+                matches = [c for c in candidates if dist(c) <= 0]
+            else:
+                matches = [c for c in candidates if dist(c) >= 0]
+            if matches:
+                return min(matches, key=lambda c: abs(dist(c)))
+        return None
 
     # --- Calendar Grid Generation ---
     @staticmethod
