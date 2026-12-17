@@ -15,6 +15,8 @@ Nothing here calls Kenat. Every value comes from an independent source:
 * Islamic holidays: dates Ethiopia observed (python-holidays' confirmed
   Ethiopian dates 2018-2025, cross-checked with published holiday lists).
 * Ge'ez numerals and Ethiopian time: standard forms, written out by hand.
+* Hijri dates: the Umm al-Qura calendar from the hijridate package
+  (pip install hijridate), independent of Kenat's own embedded table.
 
 Run:  python tools/generate_reference_data.py > reference-data.json
 Then copy the file into each port (see the README next to it in each repo).
@@ -160,15 +162,52 @@ def fasts():
         fasika = orthodox_easter(gy)
         genna_day = 28 if is_eth_leap(ey - 1) else 29
         timket = jdn_to_greg(eth_to_jdn(ey, 5, 11))
+        def span(first, last):
+            return [iso(fasika + datetime.timedelta(days=first)), iso(fasika + datetime.timedelta(days=last))]
         entry = {
-            'abiyTsome': [iso(fasika - datetime.timedelta(days=55)), iso(fasika - datetime.timedelta(days=1))],
-            'nineveh': [iso(fasika - datetime.timedelta(days=69)), iso(fasika - datetime.timedelta(days=67))],
+            'abiyTsome': span(-55, -1),
+            # Great Lent's three parts: 8 + 40 + 7 days.
+            'tsomeHirkal': span(-55, -48),
+            'tsomeArba': span(-47, -8),
+            'himamat': span(-7, -1),
+            'nineveh': span(-69, -67),
             'tsomeNebiyat': [[ey, 3, 15], [ey, 4, genna_day - 1]],
             'tsomeHawaryatEnd': [ey, 11, 4],
-            # Gahad: Tir 10, only when Timket (Tir 11) is a Wednesday or Friday.
-            'gahad': [ey, 5, 10] if timket.weekday() in (2, 4) else None,
+            'filseta': [[ey, 12, 1], [ey, 12, 15]],
+            'tsomeTsige': [[ey, 1, 26], [ey, 3, 6]],
+            # Gahad: the eves of Timket and Genna, every year.
+            'gahad': [ey, 5, 10],
+            'gahadGenna': [ey, 4, genna_day - 1],
         }
         out[str(ey)] = entry
+    return out
+
+
+def hijri_dates():
+    """Umm al-Qura dates from hijridate: a spread of days plus month starts."""
+    from hijridate import Gregorian
+    days = set()
+    day = datetime.date(1924, 8, 1)
+    while day <= datetime.date(2077, 10, 17):
+        days.add(day)
+        day += datetime.timedelta(days=53)
+    for gy in range(2000, 2041):
+        for gm in range(1, 13):
+            days.add(datetime.date(gy, gm, 1))
+    out = []
+    for day in sorted(days):
+        h = Gregorian(day.year, day.month, day.day).to_hijri()
+        out.append({'gregorian': iso(day), 'hijri': [h.year, h.month, h.day]})
+    return out
+
+
+def ramadan_starts():
+    """Gregorian date of 1 Ramadan (Umm al-Qura) for 1410-1499 AH."""
+    from hijridate import Hijri
+    out = {}
+    for hy in range(1410, 1500):
+        g = Hijri(hy, 9, 1).to_gregorian()
+        out[str(hy)] = iso(datetime.date(g.year, g.month, g.day))
     return out
 
 
@@ -185,6 +224,8 @@ def main():
         'confirmedIslamicHolidays': CONFIRMED_ISLAMIC,
         'fasts': fasts(),
         'geez': GEEZ,
+        'hijri': hijri_dates(),
+        'ramadanStarts': ramadan_starts(),
         'ethiopianTime': ETHIOPIAN_TIME,
     }
     json.dump(data, sys.stdout, ensure_ascii=False, separators=(',', ':'))

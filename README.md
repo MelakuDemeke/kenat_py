@@ -217,9 +217,51 @@ days = get_fasting_days(FastingKeys.NINEVEH, 2017, 6)  # → [3, 4, 5]
 # Genna and Timket when they fall on a Wednesday or Friday.
 is_tsome_dihnet_fast_day({'year': 2017, 'month': 1, 'day': 6})  # → True/False
 
-# Gahad: when Timket falls on a Wednesday or Friday, its eve (Tir 10) is a fast.
-get_fasting_period(FastingKeys.GAHAD, 2017)  # → None, or Tir 10 as start and end
+# Gahad: the eves of Timket (Tir 10) and Genna, kept as fast days every year.
+get_fasting_period(FastingKeys.GAHAD, 2017)        # → Tir 10, 2017 as start and end
+get_fasting_period(FastingKeys.GAHAD_GENNA, 2017)  # → Tahsas 28 (27 after a leap year)
 ```
+
+Orthodox fasts available as `FastingKeys`: `TSOME_NEBIYAT` (Hidar 15 to the eve of
+Genna), `GAHAD_GENNA`, `GAHAD`, `NINEVEH`, `ABIY_TSOME` (55 days) and its three
+parts `TSOME_HIRKAL` (8 days), `TSOME_ARBA` (40 days) and `HIMAMAT` (Holy Week,
+7 days), `TSOME_HAWARYAT`, `FILSETA` (Nehase 1-15), `TSOME_DIHENET` (Wednesdays
+and Fridays) and the optional `TSOME_TSIGE` (Meskerem 26 to Hidar 6, tagged
+`optional`). The weekly fast is not kept in the 50 days after Fasika, or on
+Genna, Timket and Meskel when they fall on a Wednesday or Friday.
+
+### Hijri Calendar and Muslim Mode
+
+Hijri dates use the Umm al-Qura calendar (1924-2077; the arithmetic Islamic
+calendar outside that range). The same table is built into every Kenat port.
+The real month start depends on moon sighting, so every function takes an
+`adjustment` of -2 to 2 days.
+
+```python
+from kenat import toHijri, fromHijri, format_hijri, get_islamic_observances, MonthGrid
+
+toHijri(2019, 4, 8)                  # → {'year': 1448, 'month': 7, 'day': 8}
+toHijri(2019, 4, 8, adjustment=-1)   # → {'year': 1448, 'month': 7, 'day': 7}
+fromHijri(1447, 9, 1)                # → {'year': 2018, 'month': 6, 'day': 11} (1 Ramadan 1447)
+format_hijri(toHijri(2019, 4, 8), 'english')  # → '8 Rajab 1448 AH'
+
+# Islamic New Year, Ashura, Isra and Mi'raj, Mid-Sha'ban, Ramadan start/end,
+# Laylat al-Qadr, first ten of Dhul Hijjah (start/end), Day of Arafah, six days
+# of Shawwal (start/end), and Sunnah fast days (Mondays/Thursdays, Ayyam al-Bid).
+get_islamic_observances(2018, lang='english')
+
+# Muslim mode: Hijri date on every day, Islamic holidays, observances and Jummah.
+grid = MonthGrid.create(2018, 7, mode='muslim', weekday_lang='english', hijri_adjustment=0)
+grid['hijri_months']           # → Ramadan and Shawwal 1447
+grid['flat_days'][5]['hijri']  # → {'year': 1447, 'month': 9, 'day': ..., 'month_name': 'Ramadan'}
+```
+
+Each observance has a `kind` (`day`, `night`, `fast`, `start` or `end`) and tags:
+`observance` for notable days, nights and period markers, `sunnah-fast` for
+voluntary fast days. Sunnah fasts are not marked during Ramadan, on Eid, or on
+the days of Tashriq. Days tied to an Eid (end of Ramadan, Day of Arafah, ...)
+follow Kenat's Eid date, which uses Ethiopia's observed date when it is known.
+Pass `show_hijri=True` to show Hijri dates in any other mode.
 
 ### Islamic Holidays
 

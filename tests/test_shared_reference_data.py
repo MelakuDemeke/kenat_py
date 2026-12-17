@@ -8,7 +8,7 @@ import pathlib
 
 import pytest
 
-from kenat import toEC, toGC, toGeez, toArabic, Time, getBahireHasab, get_holiday, get_holidays_for_year
+from kenat import toEC, toGC, toGeez, toArabic, Time, getBahireHasab, get_holiday, get_holidays_for_year, gregorian_to_hijri, hijri_to_gregorian, get_islamic_observances
 from kenat.constants import FastingKeys
 from kenat.fasting import get_fasting_period
 
@@ -72,8 +72,33 @@ def test_fasts():
         nebiyat = get_fasting_period(FastingKeys.TSOME_NEBIYAT, y)
         assert [_eth(nebiyat['start']), _eth(nebiyat['end'])] == fasts['tsomeNebiyat'], year
         assert _eth(get_fasting_period(FastingKeys.TSOME_HAWARYAT, y)['end']) == fasts['tsomeHawaryatEnd'], year
-        gahad = get_fasting_period(FastingKeys.GAHAD, y)
-        assert (gahad and _eth(gahad['start'])) == (fasts['gahad'] or None), year
+        for key, name in ((FastingKeys.TSOME_HIRKAL, 'tsomeHirkal'), (FastingKeys.TSOME_ARBA, 'tsomeArba'),
+                          (FastingKeys.HIMAMAT, 'himamat')):
+            p = get_fasting_period(key, y)
+            assert [toGC(*_eth(p['start'])), toGC(*_eth(p['end']))] == [_date(d) for d in fasts[name]], (year, name)
+        for key, name in ((FastingKeys.FILSETA, 'filseta'), (FastingKeys.TSOME_TSIGE, 'tsomeTsige')):
+            p = get_fasting_period(key, y)
+            assert [_eth(p['start']), _eth(p['end'])] == fasts[name], (year, name)
+        assert _eth(get_fasting_period(FastingKeys.GAHAD, y)['start']) == fasts['gahad'], year
+        assert _eth(get_fasting_period(FastingKeys.GAHAD_GENNA, y)['start']) == fasts['gahadGenna'], year
+
+
+def test_hijri_dates():
+    for case in DATA['hijri']:
+        g = _date(case['gregorian'])
+        h = gregorian_to_hijri(g)
+        assert [h['year'], h['month'], h['day']] == case['hijri'], case
+        assert hijri_to_gregorian(*case['hijri']) == g, case
+
+
+def test_ramadan_start_observance():
+    for hijri_year, iso in DATA['ramadanStarts'].items():
+        g = _date(iso)
+        if not (1424 <= int(hijri_year) <= 1495):
+            continue
+        year = toEC(g.year, g.month, g.day)['year']
+        starts = [o for o in get_islamic_observances(year, lang='english') if o['key'] == 'ramadanStart']
+        assert g in [datetime.date(**o['gregorian']) for o in starts], hijri_year
 
 
 @pytest.mark.parametrize('n, geez', [tuple(x) for x in DATA['geez']])

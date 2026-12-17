@@ -59,10 +59,27 @@ def get_fasting_period(fast_key, ethiopian_year):
         return {'start': start, 'end': end}
 
     if fast_key == FastingKeys.FILSETA:
-        # Nehase 1 to Nehase 14
+        # Nehase 1 to Nehase 15; the Feast of the Assumption is Nehase 16.
         start = {'year': ethiopian_year, 'month': 12, 'day': 1}
-        end = {'year': ethiopian_year, 'month': 12, 'day': 14}
+        end = {'year': ethiopian_year, 'month': 12, 'day': 15}
         return {'start': start, 'end': end}
+
+    if fast_key in (FastingKeys.TSOME_HIRKAL, FastingKeys.TSOME_ARBA, FastingKeys.HIMAMAT):
+        # Great Lent's 55 days: Tsome Hirkal (8), Tsome Arba (40), Himamat (7).
+        fasika = movable_feasts.get('fasika', {}).get('ethiopian')
+        if not fasika:
+            return None
+        first, last = {
+            FastingKeys.TSOME_HIRKAL: (-55, -48),
+            FastingKeys.TSOME_ARBA: (-47, -8),
+            FastingKeys.HIMAMAT: (-7, -1),
+        }[fast_key]
+        return {'start': addDays(fasika, first), 'end': addDays(fasika, last)}
+
+    if fast_key == FastingKeys.TSOME_TSIGE:
+        # Optional fast, Meskerem 26 to Hidar 6.
+        return {'start': {'year': ethiopian_year, 'month': 1, 'day': 26},
+                'end': {'year': ethiopian_year, 'month': 3, 'day': 6}}
 
     if fast_key == FastingKeys.RAMADAN:
         ranges = find_hijri_month_ranges(ethiopian_year, 9)
@@ -71,13 +88,14 @@ def get_fasting_period(fast_key, ethiopian_year):
         return _align_ramadan_end_with_confirmed_eid(ranges[0])
 
     if fast_key == FastingKeys.GAHAD:
-        # When Timket (Tir 11) falls on a Wednesday or Friday, the weekly fast
-        # moves to its eve, Tir 10. (Genna's eve is already inside Tsome Nebiyat.)
-        timket = {'year': ethiopian_year, 'month': 5, 'day': 11}
-        if get_weekday(timket) in (3, 5):
-            eve = {'year': ethiopian_year, 'month': 5, 'day': 10}
-            return {'start': eve, 'end': eve}
-        return None
+        # The eve of Timket (Tir 11), kept as a fast day every year.
+        eve = {'year': ethiopian_year, 'month': 5, 'day': 10}
+        return {'start': eve, 'end': eve}
+
+    if fast_key == FastingKeys.GAHAD_GENNA:
+        # The eve of Genna, every year (also the last day of Tsome Nebiyat).
+        eve = {'year': ethiopian_year, 'month': 4, 'day': _genna_day(ethiopian_year) - 1}
+        return {'start': eve, 'end': eve}
 
     return None
 
@@ -95,10 +113,18 @@ def _align_ramadan_end_with_confirmed_eid(period):
     return period
 
 
-def _is_genna_or_timket(et_date):
+def _genna_day(year):
+    # Genna is Tahsas 29, or Tahsas 28 in the year after a leap year.
+    return 28 if is_ethiopian_leap_year(year - 1) else 29
+
+
+def _is_feast_that_cancels_weekly_fast(et_date):
+    """Genna, Timket and Meskel are feasts: when they fall on a Wednesday or
+    Friday, the weekly fast is not kept that day."""
     year, month, day = et_date['year'], et_date['month'], et_date['day']
-    genna_day = 28 if is_ethiopian_leap_year(year - 1) else 29
-    return (month == 4 and day == genna_day) or (month == 5 and day == 11)
+    return ((month == 4 and day == _genna_day(year))
+            or (month == 5 and day == 11)
+            or (month == 1 and day == 17))
 
 
 def get_fasting_info(fast_key, ethiopian_year, lang='amharic'):
@@ -149,7 +175,7 @@ def is_tsome_dihnet_fast_day(et_date):
     - Fasting occurs every Wednesday and Friday.
     - Exception: for the 50 days after Easter (Fasika) up to and including Pentecost
       (Paraclete), Wednesdays and Fridays are NOT considered fasting days.
-    - Exception: Genna and Timket are not fasting days when they fall on a
+    - Exception: Genna, Timket and Meskel are not fasting days when they fall on a
       Wednesday or Friday.
 
     Args:
@@ -165,9 +191,9 @@ def is_tsome_dihnet_fast_day(et_date):
     if not is_wed_or_fri:
         return False
 
-    # Genna and Timket are feasts: when they fall on a Wednesday or Friday the
-    # weekly fast is not kept that day (it moves to the eve, see GAHAD).
-    if _is_genna_or_timket(et_date):
+    # Genna, Timket and Meskel are feasts: when they fall on a Wednesday or
+    # Friday the weekly fast is not kept that day.
+    if _is_feast_that_cancels_weekly_fast(et_date):
         return False
 
     # Get Easter (Fasika) for the year and apply the 50-day exception window.

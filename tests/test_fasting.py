@@ -76,7 +76,7 @@ class TestGetFastingInfo:
         assert info['key'] == FastingKeys.FILSETA
         assert info['name'] == 'ፍልሰታ'
         assert info['period']['start'] == {'year': 2016, 'month': 12, 'day': 1}
-        assert info['period']['end'] == {'year': 2016, 'month': 12, 'day': 14}
+        assert info['period']['end'] == {'year': 2016, 'month': 12, 'day': 15}
 
     def test_tsome_dihenet_has_no_contiguous_period(self):
         info = get_fasting_info(FastingKeys.TSOME_DIHENET, self.year)

@@ -1,8 +1,12 @@
-from . import holidays
+import datetime
+
+from . import holidays, hijri
 from .geez_converter import toGeez
 from .constants import DAYS_OF_WEEK, MONTH_NAMES, HolidayTags, HOLIDAY_INFO
 from .utils import get_weekday, validate_numeric_inputs
 from .exceptions import InvalidGridConfigError
+from . import conversions
+from .observances import get_islamic_observances
 
 class MonthGrid:
     def __init__(self, config=None):
@@ -27,6 +31,11 @@ class MonthGrid:
         # for each day-of-month regardless of whether this month is one of its `negs`
         # (major-feast) months.
         self.show_all_saints = config.get('show_all_saints', False)
+        # Hijri date next to each day. On by default in 'muslim' mode.
+        self.show_hijri = config.get('show_hijri', self.mode == 'muslim')
+        # Shift the Hijri calendar by -2..2 days to match local moon sighting
+        # (see kenat.hijri). Also moves calculated (unconfirmed) Islamic holidays.
+        self.hijri_adjustment = config.get('hijri_adjustment', 0)
 
     def _validate_config(self, config):
         """Validates the configuration dictionary."""
@@ -46,6 +55,10 @@ class MonthGrid:
 
         if weekday_lang is not None and weekday_lang not in DAYS_OF_WEEK:
             raise InvalidGridConfigError(f"Invalid weekday_lang: '{weekday_lang}'.")
+
+        adjustment = config.get('hijri_adjustment', 0)
+        if not isinstance(adjustment, int) or isinstance(adjustment, bool) or not -2 <= adjustment <= 2:
+            raise InvalidGridConfigError(f"Invalid hijri_adjustment: {adjustment}. Must be an integer from -2 to 2.")
 
     @classmethod
     def create(cls, year=None, month=None, **options):
@@ -72,7 +85,25 @@ class MonthGrid:
             filter_by = [HolidayTags.MUSLIM]
         elif self.mode == 'public':
             filter_by = [HolidayTags.PUBLIC]
-        return holidays.get_holidays_in_month(year, month, lang=self.weekday_lang, filter_by=filter_by)
+        if not self.hijri_adjustment:
+            return holidays.get_holidays_in_month(year, month, lang=self.weekday_lang, filter_by=filter_by)
+
+        # With a Hijri adjustment, calculated Islamic holidays move by that many
+        # days, so they can cross into this month from the months either side.
+        result = []
+        neighbours = [(year, month - 1) if month > 1 else (year - 1, 13), (year, month),
+                      (year, month + 1) if month < 13 else (year + 1, 1)]
+        for y, m in neighbours:
+            for h in holidays.get_holidays_in_month(y, m, lang=self.weekday_lang, filter_by=filter_by):
+                if HolidayTags.ESTIMATED in h.get('tags', []):
+                    g = datetime.date(**h['gregorian']) - datetime.timedelta(days=self.hijri_adjustment)
+                    h = dict(h, gregorian={'year': g.year, 'month': g.month, 'day': g.day},
+                             ethiopian=conversions.toEC(g.year, g.month, g.day))
+                if h['ethiopian']['year'] == year and h['ethiopian']['month'] == month:
+                    result.append(h)
+                elif (y, m) == (year, month) and HolidayTags.ESTIMATED not in h.get('tags', []):
+                    result.append(h)
+        return result
 
     def _get_saints_map(self):
         """Builds a {day: [entry, ...]} map of nigs.json saints/commemorations for
@@ -127,6 +158,13 @@ class MonthGrid:
 
         saints_map = self._get_saints_map()
 
+        observance_map = {}
+        if self.mode == 'muslim':
+            for o in get_islamic_observances(y, m, lang=self.weekday_lang, hijri_adjustment=self.hijri_adjustment):
+                observance_map.setdefault(o['ethiopian']['day'], []).append(o)
+        hijri_names = hijri.HIJRI_MONTH_NAMES.get(self.weekday_lang, hijri.HIJRI_MONTH_NAMES['english'])
+        hijri_months = []
+
         # Enrich each day with additional information
         days_with_weekday = []
         for day_data in raw_days:
@@ -139,6 +177,8 @@ class MonthGrid:
             day_holidays = list(holiday_map.get(eth['day'], []))
             if self.mode == 'christian':
                 day_holidays = day_holidays + saints_map.get(eth['day'], [])
+            if self.mode == 'muslim':
+                day_holidays = day_holidays + observance_map.get(eth['day'], [])
             if self.mode == 'muslim' and weekday == 5:
                 jummah = HOLIDAY_INFO['jummah']
                 day_holidays.append({
@@ -148,7 +188,7 @@ class MonthGrid:
                     'tags': [HolidayTags.RELIGIOUS, HolidayTags.MUSLIM],
                 })
 
-            days_with_weekday.append({
+            day_entry = {
                 'ethiopian': {
                     'year': toGeez(eth['year']) if self.use_geez else eth['year'],
                     'month': month_labels[eth['month'] - 1],
@@ -159,7 +199,15 @@ class MonthGrid:
                 'weekday_name': labels[weekday],
                 'is_today': is_today,
                 'holidays': day_holidays
-            })
+            }
+            if self.show_hijri:
+                g = day_data['gregorian']
+                h = hijri.gregorian_to_hijri(datetime.date(g['year'], g['month'], g['day']), self.hijri_adjustment)
+                h['month_name'] = hijri_names[h['month'] - 1]
+                day_entry['hijri'] = h
+                if not hijri_months or (hijri_months[-1]['year'], hijri_months[-1]['month']) != (h['year'], h['month']):
+                    hijri_months.append({'year': h['year'], 'month': h['month'], 'month_name': h['month_name']})
+            days_with_weekday.append(day_entry)
 
         # Pad the beginning of the list with 'None' for empty days
         offset = (days_with_weekday[0]['weekday'] - self.week_start + 7) % 7
@@ -176,7 +224,7 @@ class MonthGrid:
         headers = labels[self.week_start:] + labels[:self.week_start]
 
         # Structure the final output
-        return {
+        result = {
             'headers': headers,
             'days': [fully_padded[i:i + 7] for i in range(0, len(fully_padded), 7)],
             'flat_days': padded_days,
@@ -184,6 +232,10 @@ class MonthGrid:
             'month': self.month,
             'month_name': month_labels[self.month - 1]
         }
+        if self.show_hijri:
+            # The Hijri months this Ethiopian month spans, e.g. Jumada al-Akhirah and Rajab.
+            result['hijri_months'] = hijri_months
+        return result
 
     def up(self):
         """Returns a new MonthGrid configured for the next Ethiopian month."""
@@ -215,4 +267,6 @@ class MonthGrid:
             'holiday_filter': self.holiday_filter,
             'mode': self.mode,
             'show_all_saints': self.show_all_saints,
+            'show_hijri': self.show_hijri,
+            'hijri_adjustment': self.hijri_adjustment,
         })

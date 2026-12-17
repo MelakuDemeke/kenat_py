@@ -98,14 +98,9 @@ def _jd_to_gregorian(jd):
     year = d - 4716 if month > 2 else d - 4715
     return datetime.date(year, month, day)
 
-# NOTE: The TS reference implementation (kenat/src/conversions.ts) derives Hijri
-# dates from the JS runtime's ICU islamic calendar (via `Intl.DateTimeFormat('en-TN-u-ca-islamic', ...)`),
-# whereas this port uses a fixed tabular Islamic calendar algorithm (see
-# _hijri_to_jd/_jd_to_hijri below) since Python has no equivalent built-in ICU
-# islamic-calendar binding. ICU's algorithm incorporates real lunar observation
-# tables and can disagree with any fixed tabular approximation by a day at some
-# month boundaries (e.g. Ramadan start/end). This is a known, accepted limitation
-# of this port, not a bug to chase down here.
+# Tabular Islamic calendar helpers. Kenat now uses the Umm al-Qura calendar
+# (kenat/hijri.py) for Hijri dates and Islamic holidays; these are kept only for
+# backward compatibility.
 def _hijri_to_jd(year, month, day):
     """Converts a Hijri date to Julian Day Number."""
     # This is the corrected formula for the Tabular Islamic Calendar.
@@ -127,32 +122,17 @@ def _jd_to_hijri(jd):
 
 def hijriToGregorian(h_year, h_month, h_day, gregorian_year):
     """
-    Converts a Hijri date to a Gregorian date by searching within a given Gregorian year.
-    This mimics the brute-force search methodology of the original JavaScript code.
+    Gregorian date of a Hijri (Umm al-Qura) date, or None if it does not fall in
+    gregorian_year. Kept for compatibility; see kenat.hijri for the full API.
     """
-    # Start searching from the beginning of the previous Gregorian year to be safe.
-    base_date = datetime.date(gregorian_year - 1, 1, 1)
-
-    # Search for up to 730 days (2 years) to guarantee finding the date.
-    for offset in range(731):
-        test_date = base_date + datetime.timedelta(days=offset)
-
-        # For each day, find its corresponding Hijri date using our JDN functions.
-        jd = _gregorian_to_jd(test_date.year, test_date.month, test_date.day)
-        hijri_parts = _jd_to_hijri(jd)
-
-        # Check if we have a match for the target date within the target year.
-        if (
-            hijri_parts['year'] == h_year and
-            hijri_parts['month'] == h_month and
-            hijri_parts['day'] == h_day and
-            test_date.year == gregorian_year
-        ):
-            return test_date  # Found it!
-
-    return None
+    from . import hijri
+    try:
+        date = hijri.hijri_to_gregorian(h_year, h_month, h_day)
+    except KenatError:
+        return None
+    return date if date.year == gregorian_year else None
 
 def getHijriYear(greg_date):
-    """Gets the Hijri year from a Gregorian date object."""
-    jd = _gregorian_to_jd(greg_date.year, greg_date.month, greg_date.day)
-    return _jd_to_hijri(jd)['year']
+    """Gets the Hijri (Umm al-Qura) year of a Gregorian date object."""
+    from . import hijri
+    return hijri.gregorian_to_hijri(greg_date)['year']
